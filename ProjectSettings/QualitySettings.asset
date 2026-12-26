@@ -1,0 +1,14 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!127 &1
+QualitySettings:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_CurrentQuality: 1
+  m_QualityLevels:
+  - name: Low
+    renderPipeline: {fileID: 0}
+  - name: Medium
+    renderPipeline: {fileID: 0}
+  - name: High
+    renderPipeline: {fileID: 0}

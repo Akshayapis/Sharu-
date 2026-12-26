@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &1
+ProjectSettings:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Name: RoyalSheru
+  m_ActiveColorSpace: 1
+  PlayerSettings:
+    serializedVersion: 19
+    companyName: Royal Sheru Studios
+    productName: Royal Sheru - King of the City
+    bundleVersion: 1.0.0
+    applicationIdentifier: com.royalsheru.kingofthecity
+    defaultOrientation: 3
+    runInBackground: 1
+    displayResolutionDialog: 0
+    fullscreenMode: 3
+    resizableWindow: 0
+    usePlayerLog: 1
+    visibleInBackground: 0
+    statusBarHidden: 1
+    Android:
+      bundleIdentifier: com.royalsheru.kingofthecity
+      versionCode: 1
+      versionName: 1.0.0
+      minSdkVersion: 24
+      targetSdkVersion: 35
+      orientation: 3

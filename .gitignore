@@ -1,0 +1,19 @@
+# Unity generated state
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+.vs/
+.vscode/
+.vsconfig
+*.sln
+*.csproj
+*.apk
+*.aab
+*.keystore
+*.keystore.json
+
+# OS and local tools
+.DS_Store
+Thumbs.db

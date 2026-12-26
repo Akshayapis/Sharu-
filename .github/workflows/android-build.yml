@@ -14,6 +14,7 @@ env:
   UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
   UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
   UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+  UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
 
 jobs:
   validate:
@@ -22,10 +23,23 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+      - name: Report Unity CI prerequisites
+        run: |
+          echo "Pinned Unity editor: $UNITY_VERSION"
+          docker --version
+          if [ -n "$UNITY_LICENSE" ]; then
+            echo "Unity license file: configured as a secret"
+          elif [ -n "$UNITY_EMAIL" ] && [ -n "$UNITY_PASSWORD" ] && [ -n "$UNITY_SERIAL" ]; then
+            echo "Unity professional license credentials: configured as secrets"
+          else
+            echo "Unity licensing: no complete credential set is configured; activation may be required"
+          fi
       - name: Compile and run edit-mode tests
         uses: game-ci/unity-test-runner@v4
         with:
           unityVersion: ${{ env.UNITY_VERSION }}
+          cliVersion: v0.1.86
+          githubToken: ${{ github.token }}
           testMode: editmode
           coverageEnabled: false
           artifactsPath: artifacts/tests
@@ -49,6 +63,8 @@ jobs:
         uses: game-ci/unity-builder@v4
         with:
           unityVersion: ${{ env.UNITY_VERSION }}
+          cliVersion: v0.1.86
+          githubToken: ${{ github.token }}
           targetPlatform: Android
           androidExportType: androidPackage
           androidVersionCode: '1'
@@ -69,6 +85,8 @@ jobs:
         uses: game-ci/unity-builder@v4
         with:
           unityVersion: ${{ env.UNITY_VERSION }}
+          cliVersion: v0.1.86
+          githubToken: ${{ github.token }}
           targetPlatform: Android
           androidExportType: androidAppBundle
           androidVersionCode: '1'

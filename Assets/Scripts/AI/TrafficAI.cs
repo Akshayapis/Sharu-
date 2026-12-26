@@ -13,7 +13,9 @@ namespace RoyalSheru.AI
 
         private void Update()
         {
-            if (Vehicle == null || World == null || Vehicle.Driver != null) return;
+            if (Vehicle == null || World == null || Vehicle.Driver != null || World.RoadNodes.Count == 0) return;
+            RoyalSheru.Core.GameManager manager = RoyalSheru.Core.GameManager.Instance;
+            if (manager != null && (!manager.GameStarted || manager.IsPaused)) return;
             decisionTimer -= Time.deltaTime;
             if (decisionTimer <= 0f || Vector3.Distance(Vehicle.transform.position, Destination) < 5f || World.RoadNodes.Count == 0)
             {

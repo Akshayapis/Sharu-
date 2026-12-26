@@ -1,4 +1,5 @@
 using UnityEngine;
+using RoyalSheru.Utils;
 
 namespace RoyalSheru.Characters
 {
@@ -20,8 +21,8 @@ namespace RoyalSheru.Characters
 
         public void SetColors(Color fur, Color suit)
         {
-            if (FurMaterial != null) FurMaterial.color = fur;
-            if (SuitMaterial != null) SuitMaterial.color = suit;
+            UnityObjectFactory.SetMaterialColor(FurMaterial, fur);
+            UnityObjectFactory.SetMaterialColor(SuitMaterial, suit);
         }
 
         public void ApplyAppearance(string appearance)
@@ -39,7 +40,7 @@ namespace RoyalSheru.Characters
                     SetColors(new Color(0.96f, 0.94f, 0.86f), new Color(0.48f, 0.025f, 0.055f));
                     break;
             }
-            if (Glasses != null) Glasses.SetActive(appearance != "Midnight Lion");
+            if (Glasses != null) Glasses.gameObject.SetActive(appearance != "Midnight Lion");
         }
     }
 }

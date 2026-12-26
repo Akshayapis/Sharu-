@@ -59,7 +59,7 @@ namespace RoyalSheru.Audio
                 data[i] = 0.12f * Mathf.Sin(t * frequency * Mathf.PI * 2f) * Mathf.Exp(-t * (name == "UI" ? 18f : 0.3f));
             }
             AudioClip clip = AudioClip.Create(name + "Fallback", length, 1, rate, false);
-            clip.SetData(data, 0);
+            if (clip != null) clip.SetData(data, 0);
             return clip;
         }
 

@@ -7,6 +7,20 @@ using RoyalSheru.Core;
 namespace RoyalSheru.Save
 {
     [Serializable]
+    public class VehiclePaintData
+    {
+        public string vehicleId;
+        public string paintName;
+
+        public VehiclePaintData() { }
+        public VehiclePaintData(string id, string name)
+        {
+            vehicleId = id;
+            paintName = name;
+        }
+    }
+
+    [Serializable]
     public class RoyalSheruSaveData
     {
         public int money = 25000;
@@ -14,6 +28,8 @@ namespace RoyalSheru.Save
         public List<string> completedMissions = new List<string>();
         public List<string> unlockedVehicles = new List<string> { "royal_sedan", "street_bike" };
         public string selectedVehicle = "royal_sedan";
+        public string vehiclePaint = "Royal Red";
+        public List<VehiclePaintData> vehiclePaints = new List<VehiclePaintData>();
         public string appearance = "Royal White";
         public string weapon = "RoyalBaton";
         public float musicVolume = 0.65f;
@@ -65,6 +81,11 @@ namespace RoyalSheru.Save
             if (Data.unlockedVehicles == null) Data.unlockedVehicles = new List<string>();
             if (!Data.unlockedVehicles.Contains("royal_sedan")) Data.unlockedVehicles.Add("royal_sedan");
             if (!Data.unlockedVehicles.Contains("street_bike")) Data.unlockedVehicles.Add("street_bike");
+            if (string.IsNullOrEmpty(Data.vehiclePaint)) Data.vehiclePaint = "Royal Red";
+            if (Data.vehiclePaints == null) Data.vehiclePaints = new List<VehiclePaintData>();
+            Data.vehiclePaints.RemoveAll(entry => entry == null || string.IsNullOrEmpty(entry.vehicleId));
+            Data.missionsCompleted = Data.completedMissions.Count;
+            Data.playSeconds = Mathf.Max(0f, Data.playSeconds);
             Data.money = Mathf.Max(0, Data.money);
             Data.musicVolume = Mathf.Clamp01(Data.musicVolume);
             Data.sfxVolume = Mathf.Clamp01(Data.sfxVolume);
@@ -105,6 +126,24 @@ namespace RoyalSheru.Save
         }
 
         public bool IsVehicleUnlocked(string id) => Data.unlockedVehicles.Contains(id);
+
+        public string GetVehiclePaint(string vehicleId)
+        {
+            if (Data.vehiclePaints == null) Data.vehiclePaints = new List<VehiclePaintData>();
+            VehiclePaintData entry = Data.vehiclePaints.Find(item => item.vehicleId == vehicleId);
+            return entry != null && !string.IsNullOrEmpty(entry.paintName) ? entry.paintName : Data.vehiclePaint;
+        }
+
+        public void SetVehiclePaint(string vehicleId, string paintName)
+        {
+            if (string.IsNullOrEmpty(vehicleId) || string.IsNullOrEmpty(paintName)) return;
+            if (Data.vehiclePaints == null) Data.vehiclePaints = new List<VehiclePaintData>();
+            VehiclePaintData entry = Data.vehiclePaints.Find(item => item.vehicleId == vehicleId);
+            if (entry == null) Data.vehiclePaints.Add(new VehiclePaintData(vehicleId, paintName));
+            else entry.paintName = paintName;
+            // Keep the legacy default independent: each vehicle has its own record.
+            Save();
+        }
 
         public void UnlockVehicle(string id)
         {

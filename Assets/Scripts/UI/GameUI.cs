@@ -18,7 +18,7 @@ namespace RoyalSheru.UI
         public GameObject MainMenuPanel, HudPanel, PhonePanel, PausePanel, GenericPanel, GaragePanel, MapPanel, MissionsPanel, MissionCompletePanel;
         public Text MoneyText, MissionText, WantedText, HealthText, SpeedText, LocationText, ToastText;
         public RawImage MinimapImage;
-        private GameObject PhoneApps, PhoneDetail, OnFootControls, VehicleControls, JoystickRoot;
+        private GameObject PhoneApps, PhoneDetail, OnFootControls, VehicleControls, FlightControls, JoystickRoot;
         private Text PhoneTitle, PhoneDetailText, GenericTitle, GenericMessage, GarageTitle, MissionCompleteText;
         private Transform PhoneAppList, GenericList, GarageList, MapList, MissionsList;
         private Font uiFont;
@@ -26,6 +26,7 @@ namespace RoyalSheru.UI
         private float toastTimer;
         private float hudTimer;
         private float minimapTimer;
+        private int genericActionIndex;
         private bool initialized;
         private readonly List<GameObject> overlays = new List<GameObject>();
 
@@ -71,6 +72,20 @@ namespace RoyalSheru.UI
             scaler.referenceResolution = new Vector2(1280f, 720f);
             scaler.matchWidthOrHeight = 0.5f;
             canvasObject.AddComponent<GraphicRaycaster>();
+            EnsureEventSystem();
+        }
+
+        private void EnsureEventSystem()
+        {
+            EventSystem eventSystem = FindObjectOfType<EventSystem>();
+            if (eventSystem == null)
+            {
+                GameObject eventObject = new GameObject("Royal Sheru EventSystem");
+                eventObject.transform.SetParent(transform, false);
+                eventSystem = eventObject.AddComponent<EventSystem>();
+            }
+            if (eventSystem.GetComponent<StandaloneInputModule>() == null)
+                eventSystem.gameObject.AddComponent<StandaloneInputModule>();
         }
 
         private RectTransform MakeRect(string name, Transform parent)
@@ -266,6 +281,11 @@ namespace RoyalSheru.UI
             MakeHoldButton("DRIFT", VehicleControls.transform, value => InputBridge.Handbrake = value ? 1f : 0f, new Vector2(1f, 0f), new Vector2(-105f, 110f), new Vector2(105f, 52f), GameConstants.RoyalRed);
             MakeHoldButton("NITRO", VehicleControls.transform, value => InputBridge.Nitro = value ? 1f : 0f, new Vector2(1f, 0f), new Vector2(-225f, 110f), new Vector2(105f, 52f), GameConstants.Gold);
             MakeHudButton("EXIT", VehicleControls.transform, new Vector2(1f, 0f), new Vector2(-105f, 35f), new Vector2(105f, 48f), () => { if (Manager.Player != null) Manager.Player.ExitVehicle(); }, GameConstants.RoyalRed);
+            FlightControls = new GameObject("Aircraft controls", typeof(RectTransform));
+            FlightControls.transform.SetParent(VehicleControls.transform, false);
+            Fill(FlightControls.GetComponent<RectTransform>());
+            MakeHoldButton("CLIMB", FlightControls.transform, value => InputBridge.Vertical = value ? 1f : 0f, new Vector2(1f, 0f), new Vector2(-525f, 190f), new Vector2(105f, 62f), GameConstants.Gold);
+            MakeHoldButton("DESCEND", FlightControls.transform, value => InputBridge.Vertical = value ? -1f : 0f, new Vector2(1f, 0f), new Vector2(-525f, 110f), new Vector2(105f, 52f), GameConstants.RoyalRed);
         }
 
         private void MakeHudButton(string label, Transform parent, Vector2 anchor, Vector2 position, Vector2 size, Action action, Color? color = null)
@@ -370,12 +390,12 @@ namespace RoyalSheru.UI
         {
             PausePanel = NewPanel("Pause menu", new Color(0.015f, 0.018f, 0.028f, 0.96f));
             Text title = MakeText("GAME PAUSED", PausePanel.transform, 42, GameConstants.Gold);
-            Place(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -100f), new Vector2(700f, 60f));
-            MakePauseButton("RESUME", -180f, () => { PausePanel.SetActive(false); HudPanel.SetActive(true); });
-            MakePauseButton("SETTINGS", -245f, ShowSettings);
-            MakePauseButton("SAVE GAME", -310f, () => { Manager.Save.Save(); ShowToast("Progress saved."); });
-            MakePauseButton("MAIN MENU", -375f, () => Manager.ReturnToMenu());
-            MakePauseButton("QUIT", -440f, () => Application.Quit());
+            Place(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -40f), new Vector2(700f, 60f));
+            MakePauseButton("RESUME", -120f, CloseOverlay);
+            MakePauseButton("SETTINGS", -170f, ShowSettings);
+            MakePauseButton("SAVE GAME", -220f, () => { Manager.Save.Save(); ShowToast("Progress saved."); });
+            MakePauseButton("MAIN MENU", -270f, () => Manager.ReturnToMenu());
+            MakePauseButton("QUIT", -320f, () => Application.Quit());
         }
 
         private void MakePauseButton(string label, float y, Action action)
@@ -389,7 +409,7 @@ namespace RoyalSheru.UI
             MissionCompletePanel = NewPanel("Mission complete", new Color(0.015f, 0.018f, 0.028f, 0.97f));
             MissionCompleteText = MakeText("MISSION COMPLETE", MissionCompletePanel.transform, 38, GameConstants.Gold);
             Place(MissionCompleteText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 80f), new Vector2(900f, 160f));
-            Button continueButton = MakeButton("CONTINUE ROYAL ADVENTURE", MissionCompletePanel.transform, () => { MissionCompletePanel.SetActive(false); HudPanel.SetActive(true); }, GameConstants.RoyalRed);
+            Button continueButton = MakeButton("CONTINUE ROYAL ADVENTURE", MissionCompletePanel.transform, CloseOverlay, GameConstants.RoyalRed);
             Place(continueButton.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(0f, -80f), new Vector2(480f, 58f));
         }
 
@@ -403,15 +423,25 @@ namespace RoyalSheru.UI
         public void ShowMainMenu()
         {
             HideOverlays();
+            if (Manager != null) Manager.SetPaused(false);
             MainMenuPanel.SetActive(true);
             HudPanel.SetActive(false);
+            SetGameplayInput(false);
         }
 
         public void ShowHUD()
         {
             HideOverlays();
+            if (Manager != null) Manager.SetPaused(false);
             HudPanel.SetActive(true);
+            SetGameplayInput(true);
             UpdateHUD();
+        }
+
+        private void SetGameplayInput(bool enabled)
+        {
+            if (!enabled) InputBridge.ClearTouchActions();
+            if (Manager != null && Manager.Player != null) Manager.Player.ControlsEnabled = enabled;
         }
 
         private void HideOverlays()
@@ -438,6 +468,7 @@ namespace RoyalSheru.UI
             HudPanel.SetActive(false);
             PhoneApps.SetActive(true);
             PhoneDetail.SetActive(false);
+            SetGameplayInput(false);
         }
 
         public void ShowPhoneResult(string title, string message)
@@ -453,7 +484,9 @@ namespace RoyalSheru.UI
             HudPanel.SetActive(false);
             GenericTitle.text = title;
             GenericMessage.text = "";
+            genericActionIndex = 0;
             ClearChildren(GenericList);
+            SetGameplayInput(false);
         }
 
         public void ShowCustomization()
@@ -488,6 +521,7 @@ namespace RoyalSheru.UI
             GaragePanel.SetActive(true);
             HudPanel.SetActive(false);
             GarageTitle.text = title + "  •  $" + Manager.Save.Data.money;
+            SetGameplayInput(false);
             ClearChildren(GarageList);
             int index = 0;
             foreach (VehicleDefinition definition in VehicleCatalog.All)
@@ -498,6 +532,12 @@ namespace RoyalSheru.UI
                 Place(label.rectTransform, new Vector2(0f, 0.5f), new Vector2(250f, 235f - index * 48f), new Vector2(480f, 44f));
                 Button button = MakeButton(unlocked ? "SPAWN" : "BUY + SPAWN", GarageList, () => { Manager.Vehicles.BuyAndSpawn(current.Id); ShowGarage(title); }, unlocked ? GameConstants.Gold : GameConstants.RoyalRed);
                 Place(button.GetComponent<RectTransform>(), new Vector2(1f, 0.5f), new Vector2(-170f, 235f - index * 48f), new Vector2(190f, 40f));
+                Button paintButton = MakeButton("PAINT", GarageList, () =>
+                {
+                    VehicleController target = Manager.Vehicles.GetPlayerVehicle(current.Id);
+                    if (target != null) Manager.Vehicles.CyclePaint(target); else ShowToast("Spawn " + current.DisplayName + " before painting it.");
+                }, GameConstants.RoyalRed);
+                Place(paintButton.GetComponent<RectTransform>(), new Vector2(1f, 0.5f), new Vector2(-385f, 235f - index * 48f), new Vector2(130f, 40f));
                 index++;
             }
         }
@@ -507,16 +547,22 @@ namespace RoyalSheru.UI
             HideOverlays();
             MapPanel.SetActive(true);
             HudPanel.SetActive(false);
+            SetGameplayInput(false);
             ClearChildren(MapList);
             if (Manager.World == null) return;
             int index = 0;
             foreach (WorldLocation location in Manager.World.Locations)
             {
                 WorldLocation current = location;
-                Text label = MakeText(current.Name + "  •  " + current.Kind, MapList, 17, GameConstants.Ivory, TextAnchor.MiddleLeft);
-                Place(label.rectTransform, new Vector2(0f, 0.5f), new Vector2(260f, 250f - index * 36f), new Vector2(500f, 32f));
+                int column = index % 2;
+                int row = index / 2;
+                float y = 245f - row * 40f;
+                Text label = MakeText(current.Name + "  •  " + current.Kind, MapList, 16, GameConstants.Ivory, TextAnchor.MiddleLeft);
+                Vector2 labelAnchor = column == 0 ? new Vector2(0f, 0.5f) : new Vector2(0.5f, 0.5f);
+                Place(label.rectTransform, labelAnchor, new Vector2(150f, y), new Vector2(300f, 32f));
                 Button button = MakeButton("SET GPS", MapList, () => { Manager.SetGPS(current.Position, current.Name); ShowToast("GPS set: " + current.Name); }, GameConstants.Gold);
-                Place(button.GetComponent<RectTransform>(), new Vector2(1f, 0.5f), new Vector2(-150f, 250f - index * 36f), new Vector2(160f, 30f));
+                Vector2 buttonAnchor = column == 0 ? new Vector2(0.25f, 0.5f) : new Vector2(0.75f, 0.5f);
+                Place(button.GetComponent<RectTransform>(), buttonAnchor, new Vector2(150f, y), new Vector2(150f, 30f));
                 index++;
             }
         }
@@ -526,6 +572,7 @@ namespace RoyalSheru.UI
             HideOverlays();
             MissionsPanel.SetActive(true);
             HudPanel.SetActive(false);
+            SetGameplayInput(false);
             Manager.Missions.Initialize();
             ClearChildren(MissionsList);
             int index = 0;
@@ -535,12 +582,8 @@ namespace RoyalSheru.UI
                 string state = Manager.Missions.GetMissionState(current.Id);
                 Text label = MakeText(current.Title + "  [" + state + "]\n" + current.Description + "  Reward $" + current.Reward, MissionsList, 15, GameConstants.Ivory, TextAnchor.MiddleLeft);
                 Place(label.rectTransform, new Vector2(0f, 0.5f), new Vector2(390f, 255f - index * 34f), new Vector2(720f, 32f));
-                if (state == "COMPLETED")
-                {
-                    index++;
-                    continue;
-                }
-                Button button = MakeButton(state == "ACTIVE" ? "CANCEL" : "START", MissionsList, () => { if (state == "ACTIVE") Manager.Missions.CancelActive(); else Manager.Missions.StartMission(current.Id); ShowMissions(); }, state == "ACTIVE" ? GameConstants.RoyalRed : GameConstants.Gold);
+                string actionLabel = state == "ACTIVE" ? "CANCEL" : state == "COMPLETED" ? "REPLAY" : "START";
+                Button button = MakeButton(actionLabel, MissionsList, () => { if (state == "ACTIVE") Manager.Missions.CancelActive(); else Manager.Missions.StartMission(current.Id); ShowMissions(); }, state == "ACTIVE" ? GameConstants.RoyalRed : GameConstants.Gold);
                 Place(button.GetComponent<RectTransform>(), new Vector2(1f, 0.5f), new Vector2(-115f, 255f - index * 34f), new Vector2(170f, 29f));
                 index++;
             }
@@ -570,12 +613,12 @@ namespace RoyalSheru.UI
                 ShowSettings();
             });
             AddSettingButton("SAVE NOW", () => { Manager.Save.Save(); ShowToast("Progress saved."); });
-            AddSettingButton("RESET PROGRESS", () => { Manager.Save.Reset(); ShowToast("Progress reset."); ShowMainMenu(); });
+            AddSettingButton("RESET PROGRESS", () => { Manager.Save.Reset(); Manager.ReturnToMenu(); });
         }
 
         private void AddSettingButton(string label, Action action)
         {
-            int index = GenericList.childCount;
+            int index = genericActionIndex++;
             Button button = MakeButton(label, GenericList, action, GameConstants.RoyalRed);
             Place(button.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(0f, 210f - index * 52f), new Vector2(390f, 42f));
         }
@@ -584,7 +627,7 @@ namespace RoyalSheru.UI
         {
             if (music) Manager.Save.Data.musicVolume = Mathf.Clamp01(Manager.Save.Data.musicVolume + (increase ? 0.1f : -0.1f));
             else Manager.Save.Data.sfxVolume = Mathf.Clamp01(Manager.Save.Data.sfxVolume + (increase ? 0.1f : -0.1f));
-            Manager.Audio.SetVolumes(Manager.Save.Data.musicVolume, Manager.Save.Data.sfxVolume);
+            if (Manager.Audio != null) Manager.Audio.SetVolumes(Manager.Save.Data.musicVolume, Manager.Save.Data.sfxVolume);
             Manager.Save.Save();
             ShowSettings();
         }
@@ -594,6 +637,8 @@ namespace RoyalSheru.UI
             HideOverlays();
             PausePanel.SetActive(true);
             HudPanel.SetActive(false);
+            SetGameplayInput(false);
+            if (Manager != null) Manager.SetPaused(true);
         }
 
         public void ShowMissionComplete(MissionDefinition definition)
@@ -602,12 +647,14 @@ namespace RoyalSheru.UI
             MissionCompletePanel.SetActive(true);
             HudPanel.SetActive(false);
             MissionCompleteText.text = "MISSION COMPLETE\n" + definition.Title + "\nReward: $" + definition.Reward;
+            SetGameplayInput(false);
         }
 
-        public void SetVehicleMode(bool inVehicle)
+        public void SetVehicleMode(bool inVehicle, bool flying = false)
         {
             if (OnFootControls != null) OnFootControls.SetActive(!inVehicle);
             if (VehicleControls != null) VehicleControls.SetActive(inVehicle);
+            if (FlightControls != null) FlightControls.SetActive(inVehicle && flying);
             if (JoystickRoot != null) JoystickRoot.SetActive(!inVehicle);
         }
 
@@ -650,7 +697,7 @@ namespace RoyalSheru.UI
             {
                 HealthText.text = "HEALTH " + Mathf.Ceil(Manager.Player.Health);
                 SpeedText.text = Manager.Player.IsInVehicle && Manager.Player.CurrentVehicle != null ? Mathf.Round(Manager.Player.CurrentVehicle.Speed * 3.6f) + " km/h" : "ON FOOT";
-                SetVehicleMode(Manager.Player.IsInVehicle);
+                SetVehicleMode(Manager.Player.IsInVehicle, Manager.Player.CurrentVehicle != null && Manager.Player.CurrentVehicle.IsFlying);
                 if (Manager.World != null)
                 {
                     WorldLocation nearest = null;
@@ -660,7 +707,13 @@ namespace RoyalSheru.UI
                         float distance = Vector3.Distance(Manager.Player.transform.position, location.Position);
                         if (distance < best) { best = distance; nearest = location; }
                     }
-                    if (nearest != null) LocationText.text = nearest.Name + (Manager.GPSName != null ? "  •  GPS: " + Manager.GPSName : "");
+                    if (nearest != null)
+                    {
+                        string gps = Manager.GPSName != null && Manager.GPSDestination.HasValue
+                            ? "  •  GPS: " + Manager.GPSName + " (" + Mathf.Round(Vector3.Distance(Manager.Player.transform.position, Manager.GPSDestination.Value)) + "m)"
+                            : "";
+                        LocationText.text = nearest.Name + gps;
+                    }
                 }
             }
         }
@@ -674,8 +727,12 @@ namespace RoyalSheru.UI
             DrawMapLine(pixels, size, new Vector3(-240f, 0f, 0f), new Vector3(240f, 0f, 0f), new Color(0.35f, 0.35f, 0.38f));
             DrawMapLine(pixels, size, new Vector3(0f, 0f, -240f), new Vector3(0f, 0f, 240f), new Color(0.35f, 0.35f, 0.38f));
             foreach (WorldLocation location in Manager.World.Locations) DrawMapDot(pixels, size, location.Position, GameConstants.Gold, 2);
-            if (Manager.GPSDestination.HasValue) DrawMapDot(pixels, size, Manager.GPSDestination.Value, Color.white, 3);
-            if (Manager.Player != null) DrawMapDot(pixels, size, Manager.Player.transform.position, Color.white, 3);
+            if (Manager.GPSDestination.HasValue) DrawMapDot(pixels, size, Manager.GPSDestination.Value, GameConstants.Gold, 3);
+            if (Manager.Player != null)
+            {
+                if (Manager.GPSDestination.HasValue) DrawMapLine(pixels, size, Manager.Player.transform.position, Manager.GPSDestination.Value, GameConstants.Gold);
+                DrawMapDot(pixels, size, Manager.Player.transform.position, Color.white, 3);
+            }
             minimapTexture.SetPixels(pixels);
             minimapTexture.Apply();
         }
@@ -707,7 +764,12 @@ namespace RoyalSheru.UI
         private static void ClearChildren(Transform parent)
         {
             if (parent == null) return;
-            for (int i = parent.childCount - 1; i >= 0; i--) UnityEngine.Object.Destroy(parent.GetChild(i).gameObject);
+            for (int i = parent.childCount - 1; i >= 0; i--)
+            {
+                GameObject child = parent.GetChild(i).gameObject;
+                child.SetActive(false);
+                UnityEngine.Object.Destroy(child);
+            }
         }
     }
 }

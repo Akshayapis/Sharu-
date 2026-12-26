@@ -11,6 +11,7 @@ namespace RoyalSheru.World
         public Transform Root { get; private set; }
         public List<WorldLocation> Locations = new List<WorldLocation>();
         public List<Vector3> RoadNodes = new List<Vector3>();
+        public List<GameObject> StreamingObjects = new List<GameObject>();
         public Vector3 PlayerSpawn => new Vector3(0f, 2.2f, 18f);
         public Vector3 PalaceSpawn => new Vector3(-105f, 2f, 48f);
         public Vector3 GarageSpawn => new Vector3(-45f, 2f, -58f);
@@ -103,6 +104,7 @@ namespace RoyalSheru.World
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             GameObject terrain = UnityObjectFactory.Empty("Real 3D island terrain", Vector3.zero, Root);
+            terrain.isStatic = true;
             MeshFilter filter = terrain.AddComponent<MeshFilter>();
             filter.sharedMesh = mesh;
             MeshRenderer renderer = terrain.AddComponent<MeshRenderer>();
@@ -182,6 +184,7 @@ namespace RoyalSheru.World
         private void CreateBuilding(string name, Vector3 position, Vector3 size, Color color)
         {
             GameObject root = UnityObjectFactory.Empty(name, position, Root);
+            root.isStatic = true;
             BoxCollider collider = root.AddComponent<BoxCollider>();
             collider.center = new Vector3(0f, size.y * 0.5f, 0f);
             collider.size = size;
@@ -274,7 +277,7 @@ namespace RoyalSheru.World
             hinge.transform.localRotation = Quaternion.Euler(0f, rotation, 0f);
             DoorController door = hinge.AddComponent<DoorController>();
             UnityObjectFactory.Cube("Velvet door panel", new Vector3(2.5f, 2.5f, 0f), new Vector3(5f, 5f, 0.25f), Mat("Door velvet", new Color(0.32f, 0.015f, 0.03f), 0.1f, 0.35f), hinge.transform, true);
-            door.Pivot = hinge.transform;
+            door.Configure(hinge.transform);
         }
 
         private void CreateGoldenLion(Transform parent, Vector3 position)
@@ -384,8 +387,10 @@ namespace RoyalSheru.World
             Vector3[] mountains = { new Vector3(-175f, 0f, -145f), new Vector3(-145f, 0f, -175f), new Vector3(-190f, 0f, -105f), new Vector3(175f, 0f, 150f) };
             foreach (Vector3 position in mountains)
             {
-                UnityObjectFactory.Primitive(PrimitiveType.Cone, "Mountain", position + Vector3.up * 18f, new Vector3(45f, 38f, 45f), rock, Root, true);
-                UnityObjectFactory.Primitive(PrimitiveType.Cone, "Snow cap", position + Vector3.up * 34f, new Vector3(18f, 12f, 18f), Mat("Snow", Color.white, 0f, 0.7f), Root);
+                GameObject mountain = UnityObjectFactory.Primitive(PrimitiveType.Cone, "Mountain", position + Vector3.up * 18f, new Vector3(45f, 38f, 45f), rock, Root, true);
+                GameObject cap = UnityObjectFactory.Primitive(PrimitiveType.Cone, "Snow cap", position + Vector3.up * 34f, new Vector3(18f, 12f, 18f), Mat("Snow", Color.white, 0f, 0.7f), Root);
+                StreamingObjects.Add(mountain);
+                StreamingObjects.Add(cap);
             }
             // Desert dunes and beach palms.
             for (int i = 0; i < 8; i++) UnityObjectFactory.Sphere("Desert dune", new Vector3(-185f + i * 10f, 1f, 145f + (i % 2) * 12f), new Vector3(14f, 4f, 10f), sand, Root);
@@ -394,8 +399,10 @@ namespace RoyalSheru.World
             for (int i = 0; i < 10; i++)
             {
                 Vector3 position = new Vector3(-180f + i * 40f, 48f + (i % 3) * 5f, -120f + (i % 4) * 70f);
-                UnityObjectFactory.Sphere("Cloud", position, new Vector3(18f, 5f, 10f), Mat("Cloud", new Color(0.85f, 0.88f, 0.92f), 0f, 1f), Root);
-                UnityObjectFactory.Sphere("Cloud", position + new Vector3(10f, 1f, 0f), new Vector3(12f, 4f, 8f), materials["Cloud"], Root);
+                GameObject cloud = UnityObjectFactory.Empty("Streamed cloud cluster", position, Root);
+                UnityObjectFactory.Sphere("Cloud", Vector3.zero, new Vector3(18f, 5f, 10f), Mat("Cloud", new Color(0.85f, 0.88f, 0.92f), 0f, 1f), cloud.transform);
+                UnityObjectFactory.Sphere("Cloud", new Vector3(10f, 1f, 0f), new Vector3(12f, 4f, 8f), materials["Cloud"], cloud.transform);
+                StreamingObjects.Add(cloud);
             }
         }
 

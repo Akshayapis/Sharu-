@@ -12,6 +12,8 @@ namespace RoyalSheru.AI
         private void Update()
         {
             if (Vehicle == null || Target == null || Vehicle.Driver != null) return;
+            RoyalSheru.Core.GameManager manager = RoyalSheru.Core.GameManager.Instance;
+            if (manager != null && (!manager.GameStarted || manager.IsPaused)) return;
             Vector3 destination = Target.position + Target.right * Offset.x + Target.forward * Offset.z;
             Vector3 direction = destination - Vehicle.transform.position;
             direction.y = 0f;

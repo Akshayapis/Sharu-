@@ -45,6 +45,9 @@ namespace RoyalSheru.Missions
         private void Update()
         {
             if (!IsActive) return;
+            GameManager manager = GameManager.Instance;
+            if (manager == null || manager.Player == null || !manager.GameStarted || manager.IsPaused) return;
+            PlayerController player = manager.Player;
             if (ActiveDefinition.TimeLimit > 0f)
             {
                 TimeRemaining -= Time.deltaTime;
@@ -54,13 +57,10 @@ namespace RoyalSheru.Missions
                     return;
                 }
             }
-            PlayerController player = RoyalSheru.Core.GameManager.Instance != null ? RoyalSheru.Core.GameManager.Instance.Player : null;
-            if (player == null) return;
             switch (ActiveDefinition.Kind)
             {
                 case MissionKind.PoliceEscape:
-                    if (RoyalSheru.Core.GameManager.Instance.Police != null && RoyalSheru.Core.GameManager.Instance.Police.WantedLevel == 0) CompleteActive();
-                    else ObjectiveText = "Escape police — wanted level " + (RoyalSheru.Core.GameManager.Instance.Police != null ? RoyalSheru.Core.GameManager.Instance.Police.WantedLevel : 0) + "/5";
+                    UpdatePoliceEscape(manager);
                     break;
                 case MissionKind.Defence:
                 case MissionKind.Boss:
@@ -78,7 +78,7 @@ namespace RoyalSheru.Missions
                     UpdateVehicleDelivery(player);
                     break;
                 case MissionKind.Convoy:
-                    UpdateConvoy(player);
+                    UpdateConvoy(manager, player);
                     break;
                 case MissionKind.Reach:
                     ObjectiveText = "Explore " + ActiveDefinition.Title + " — follow the gold marker.";
@@ -90,36 +90,59 @@ namespace RoyalSheru.Missions
                     ObjectiveText = ActiveDefinition.Title + ": reach the marker and press Interact (E).";
                     break;
             }
-            if (RoyalSheru.Core.GameManager.Instance != null) RoyalSheru.Core.GameManager.Instance.RefreshHUD();
+        }
+
+        private void UpdatePoliceEscape(GameManager manager)
+        {
+            if (manager.Police == null)
+            {
+                ObjectiveText = "Police response is unavailable.";
+                return;
+            }
+            if (Stage == 0)
+            {
+                if (manager.Police.WantedLevel >= 3)
+                {
+                    Stage = 1;
+                    SetMarker(ActiveDefinition.Target + Vector3.up * 2f);
+                }
+                ObjectiveText = "Earn three wanted stars, then break line of sight.";
+                return;
+            }
+            if (manager.Police.WantedLevel == 0) CompleteActive();
+            else ObjectiveText = "Escape police — wanted level " + manager.Police.WantedLevel + "/5";
         }
 
         private void UpdateDelivery(PlayerController player)
         {
-            Vector3 current = CurrentTarget;
-            if (Stage == 0 && ActiveDefinition.RequiresPickup && FlatDistance(player.transform.position, current) <= ActiveDefinition.Radius)
+            if (Stage == 0 && ActiveDefinition.RequiresPickup)
             {
-                Stage = 1;
-                SetMarker(ActiveDefinition.Target + Vector3.up * 2f);
-                ObjectiveText = "VIP/supplies collected. Deliver to the gold marker.";
+                if (FlatDistance(player.transform.position, ActiveDefinition.Pickup) <= ActiveDefinition.Radius)
+                {
+                    Stage = 1;
+                    SetMarker(ActiveDefinition.Target + Vector3.up * 2f);
+                    ObjectiveText = "Pickup collected. Deliver to the gold marker.";
+                }
+                else ObjectiveText = "Collect the pickup at the gold marker.";
                 return;
             }
-            ObjectiveText = Stage == 0 ? "Collect the pickup at the gold marker." : "Deliver to the gold marker.";
-            if (Stage == 1 && FlatDistance(player.transform.position, ActiveDefinition.Target) <= ActiveDefinition.Radius) CompleteActive();
+            ObjectiveText = "Deliver to the gold marker.";
+            if (FlatDistance(player.transform.position, ActiveDefinition.Target) <= ActiveDefinition.Radius) CompleteActive();
         }
 
         private void UpdateVehicleDelivery(PlayerController player)
         {
-            bool correctVehicle = player.IsInVehicle && player.CurrentVehicle != null &&
+            bool correctVehicle = player.IsInVehicle && player.CurrentVehicle != null && player.CurrentVehicle.Definition != null &&
                 (string.IsNullOrEmpty(ActiveDefinition.RequiredVehicle) || player.CurrentVehicle.Definition.Id == ActiveDefinition.RequiredVehicle);
             if (ActiveDefinition.Kind == MissionKind.AircraftDelivery && player.IsInVehicle && player.CurrentVehicle != null)
-                correctVehicle = player.CurrentVehicle.IsFlying;
+                correctVehicle = correctVehicle && player.CurrentVehicle.IsFlying;
             ObjectiveText = !player.IsInVehicle ? "Enter the provided mission vehicle." : !correctVehicle ? "Use the required mission vehicle: " + ActiveDefinition.RequiredVehicle : "Drive to the gold marker.";
             if (correctVehicle && FlatDistance(player.transform.position, ActiveDefinition.Target) <= ActiveDefinition.Radius) CompleteActive();
         }
 
-        private void UpdateConvoy(PlayerController player)
+        private void UpdateConvoy(GameManager manager, PlayerController player)
         {
-            bool convoyReady = RoyalSheru.Core.GameManager.Instance.Vehicles != null && RoyalSheru.Core.GameManager.Instance.Vehicles.Convoy.Count > 0;
+            bool convoyReady = manager.Vehicles != null && manager.Vehicles.Convoy.Exists(item => item != null && item.Vehicle != null);
             ObjectiveText = convoyReady ? "Escort the royal convoy to Royal Stadium." : "Call the convoy from the phone, then reach the stadium.";
             if (convoyReady && FlatDistance(player.transform.position, ActiveDefinition.Target) <= ActiveDefinition.Radius) CompleteActive();
         }
@@ -129,6 +152,11 @@ namespace RoyalSheru.Missions
             if (ActiveDefinition.Checkpoints == null || ActiveDefinition.Checkpoints.Length == 0)
             {
                 FailActive("Race checkpoints are missing.");
+                return;
+            }
+            if (checkpointIndex < 0 || checkpointIndex >= ActiveDefinition.Checkpoints.Length)
+            {
+                FailActive("Race checkpoint index is invalid.");
                 return;
             }
             if (!player.IsInVehicle)
@@ -148,31 +176,33 @@ namespace RoyalSheru.Missions
 
         public bool StartMission(string id)
         {
+            Initialize();
+            GameManager manager = GameManager.Instance;
+            if (manager == null) return false;
             if (IsActive)
             {
-                if (RoyalSheru.Core.GameManager.Instance.UI != null) RoyalSheru.Core.GameManager.Instance.UI.ShowToast("Finish or cancel the active mission first.");
+                if (manager.UI != null) manager.UI.ShowToast("Finish or cancel the active mission first.");
                 return false;
             }
             MissionDefinition definition = Definitions.Find(item => item.Id == id);
             if (definition == null) return false;
-            if (RoyalSheru.Core.GameManager.Instance.Save.Data.completedMissions.Contains(id))
+            if (definition.Kind == MissionKind.Race && (definition.Checkpoints == null || definition.Checkpoints.Length == 0))
             {
-                if (RoyalSheru.Core.GameManager.Instance.UI != null) RoyalSheru.Core.GameManager.Instance.UI.ShowToast("Mission already completed. Replay is available from the mission list after reset.");
+                if (manager.UI != null) manager.UI.ShowToast("This race has no checkpoints.");
                 return false;
             }
+
             ActiveDefinition = definition;
             Stage = 0;
             checkpointIndex = 0;
             KillProgress = 0;
             TimeRemaining = definition.TimeLimit;
             ObjectiveText = definition.Description;
-            missionEnemies.Clear();
-            if (marker != null) Destroy(marker.gameObject);
-            marker = null;
+            CleanupMarker();
             switch (definition.Kind)
             {
                 case MissionKind.Convoy:
-                    if (RoyalSheru.Core.GameManager.Instance.Vehicles != null) RoyalSheru.Core.GameManager.Instance.Vehicles.SpawnConvoy();
+                    if (manager.Vehicles != null) manager.Vehicles.SpawnConvoy();
                     SetMarker(definition.Target + Vector3.up * 2f);
                     break;
                 case MissionKind.Defence:
@@ -184,29 +214,41 @@ namespace RoyalSheru.Missions
                     SetMarker(definition.Checkpoints[0] + Vector3.up * 2f);
                     break;
                 case MissionKind.PoliceEscape:
-                    if (RoyalSheru.Core.GameManager.Instance.Police != null) RoyalSheru.Core.GameManager.Instance.Police.CommitCrime(3);
+                    if (manager.Police != null)
+                    {
+                        manager.Police.CommitCrime(3);
+                        Stage = manager.Police.WantedLevel >= 3 ? 1 : 0;
+                    }
+                    SetMarker(definition.Target + Vector3.up * 2f);
                     break;
                 case MissionKind.VehicleDelivery:
                 case MissionKind.AircraftDelivery:
-                    ProvideMissionVehicle(definition);
+                    ProvideMissionVehicle(manager, definition);
                     SetMarker(definition.Target + Vector3.up * 2f);
                     break;
                 default:
                     SetMarker(CurrentTarget + Vector3.up * 2f);
                     break;
             }
-            if (RoyalSheru.Core.GameManager.Instance.UI != null) RoyalSheru.Core.GameManager.Instance.UI.ShowToast("Mission started: " + definition.Title);
-            if (RoyalSheru.Core.GameManager.Instance != null) RoyalSheru.Core.GameManager.Instance.RefreshHUD();
+            if (manager.UI != null) manager.UI.ShowToast("Mission started: " + definition.Title);
+            manager.RefreshHUD();
             return true;
         }
 
-        private void ProvideMissionVehicle(MissionDefinition definition)
+        private void ProvideMissionVehicle(GameManager manager, MissionDefinition definition)
         {
-            if (string.IsNullOrEmpty(definition.RequiredVehicle) || RoyalSheru.Core.GameManager.Instance.Vehicles == null) return;
-            PlayerController player = RoyalSheru.Core.GameManager.Instance.Player;
+            if (manager == null || manager.Vehicles == null || string.IsNullOrEmpty(definition.RequiredVehicle)) return;
+            VehicleDefinition vehicleDefinition = VehicleCatalog.Get(definition.RequiredVehicle);
+            PlayerController player = manager.Player;
+            if (vehicleDefinition == null || player == null)
+            {
+                if (manager.UI != null) manager.UI.ShowToast("The required mission vehicle is unavailable.");
+                return;
+            }
             Vector3 position = player.transform.position + player.transform.right * 5f + player.transform.forward * 5f + Vector3.up * 0.5f;
-            RoyalSheru.Core.GameManager.Instance.Vehicles.SpawnRaw(definition.RequiredVehicle, position);
-            if (RoyalSheru.Core.GameManager.Instance.UI != null) RoyalSheru.Core.GameManager.Instance.UI.ShowToast(VehicleCatalog.Get(definition.RequiredVehicle).DisplayName + " provided for this mission.");
+            VehicleController spawned = manager.Vehicles.SpawnRaw(definition.RequiredVehicle, position);
+            if (spawned != null && manager.UI != null)
+                manager.UI.ShowToast(vehicleDefinition.DisplayName + " provided for this mission.");
         }
 
         private void SpawnMissionEnemies(MissionDefinition definition)
@@ -216,14 +258,15 @@ namespace RoyalSheru.Missions
             {
                 Vector3 position = definition.Target + new Vector3((i - (count - 1) * 0.5f) * 5f, 1f, 8f + i * 3f);
                 NPCController enemy = NPCController.Create(NPCRole.Boss, "Rival " + (i + 1), position);
-                missionEnemies.Add(enemy);
+                if (enemy != null) missionEnemies.Add(enemy);
             }
         }
 
         public void InteractNearby(PlayerController player)
         {
             if (!IsActive || player == null) return;
-            if (ActiveDefinition.Kind == MissionKind.Deliver && Stage == 0 && FlatDistance(player.transform.position, ActiveDefinition.Pickup) <= ActiveDefinition.Radius + 2f)
+            GameManager manager = GameManager.Instance;
+            if (ActiveDefinition.Kind == MissionKind.Deliver && ActiveDefinition.RequiresPickup && Stage == 0 && FlatDistance(player.transform.position, ActiveDefinition.Pickup) <= ActiveDefinition.Radius + 2f)
             {
                 Stage = 1;
                 SetMarker(ActiveDefinition.Target + Vector3.up * 2f);
@@ -235,12 +278,12 @@ namespace RoyalSheru.Missions
                 CompleteActive();
                 return;
             }
-            if (RoyalSheru.Core.GameManager.Instance.UI != null) RoyalSheru.Core.GameManager.Instance.UI.ShowToast("Move to the active gold objective marker.");
+            if (manager != null && manager.UI != null) manager.UI.ShowToast("Move to the active gold objective marker.");
         }
 
         public void OnEnemyKilled(NPCController npc)
         {
-            if (!IsActive || !missionEnemies.Contains(npc)) return;
+            if (!IsActive || npc == null || !missionEnemies.Contains(npc)) return;
             if (ActiveDefinition.Kind != MissionKind.Defence && ActiveDefinition.Kind != MissionKind.Boss) return;
             KillProgress++;
             ObjectiveText = "Defeated " + KillProgress + "/" + ActiveDefinition.RequiredKills;
@@ -274,23 +317,32 @@ namespace RoyalSheru.Missions
             if (!IsActive) return;
             MissionDefinition completed = ActiveDefinition;
             ActiveDefinition = null;
+            Stage = 0;
             CleanupMarker();
-            RoyalSheru.Core.GameManager.Instance.Save.AddMoney(Mathf.RoundToInt(completed.Reward));
-            RoyalSheru.Core.GameManager.Instance.Save.CompleteMission(completed.Id);
-            if (!string.IsNullOrEmpty(completed.RewardVehicle)) RoyalSheru.Core.GameManager.Instance.Save.UnlockVehicle(completed.RewardVehicle);
+            GameManager manager = GameManager.Instance;
+            if (manager != null && manager.Save != null)
+            {
+                manager.Save.AddMoney(Mathf.RoundToInt(completed.Reward));
+                manager.Save.CompleteMission(completed.Id);
+                if (!string.IsNullOrEmpty(completed.RewardVehicle) && VehicleCatalog.Get(completed.RewardVehicle) != null)
+                    manager.Save.UnlockVehicle(completed.RewardVehicle);
+                manager.Save.Save();
+            }
             ObjectiveText = "Mission complete: " + completed.Title + "  +$" + completed.Reward;
-            if (RoyalSheru.Core.GameManager.Instance.UI != null) RoyalSheru.Core.GameManager.Instance.UI.ShowMissionComplete(completed);
-            if (RoyalSheru.Core.GameManager.Instance != null) RoyalSheru.Core.GameManager.Instance.RefreshHUD();
+            if (manager != null && manager.UI != null) manager.UI.ShowMissionComplete(completed);
+            if (manager != null) manager.RefreshHUD();
         }
 
         public void FailActive(string reason)
         {
             if (!IsActive) return;
             ActiveDefinition = null;
+            Stage = 0;
             CleanupMarker();
             ObjectiveText = "Mission failed: " + reason;
-            if (RoyalSheru.Core.GameManager.Instance.UI != null) RoyalSheru.Core.GameManager.Instance.UI.ShowToast(ObjectiveText);
-            if (RoyalSheru.Core.GameManager.Instance != null) RoyalSheru.Core.GameManager.Instance.RefreshHUD();
+            GameManager manager = GameManager.Instance;
+            if (manager != null && manager.UI != null) manager.UI.ShowToast(ObjectiveText);
+            if (manager != null) manager.RefreshHUD();
         }
 
         public void CancelActive() => FailActive("Mission cancelled.");
@@ -307,7 +359,8 @@ namespace RoyalSheru.Missions
         public string GetMissionState(string id)
         {
             if (IsActive && ActiveDefinition.Id == id) return "ACTIVE";
-            if (RoyalSheru.Core.GameManager.Instance.Save.Data.completedMissions.Contains(id)) return "COMPLETED";
+            GameManager manager = GameManager.Instance;
+            if (manager != null && manager.Save != null && manager.Save.Data.completedMissions != null && manager.Save.Data.completedMissions.Contains(id)) return "COMPLETED";
             return "AVAILABLE";
         }
     }

@@ -10,6 +10,11 @@ namespace RoyalSheru.Vehicles
     {
         public static GameObject Create(VehicleDefinition definition, Vector3 position)
         {
+            if (definition == null)
+            {
+                Debug.LogWarning("Royal Sheru could not create a vehicle with an unknown definition.");
+                return null;
+            }
             GameObject root = UnityObjectFactory.Empty(definition.DisplayName, position);
             root.layer = GameConstants.VehicleLayer;
             VehicleController controller = root.AddComponent<VehicleController>();
@@ -17,6 +22,8 @@ namespace RoyalSheru.Vehicles
             controller.Build();
             VehicleInteraction interaction = root.AddComponent<VehicleInteraction>();
             interaction.Vehicle = controller;
+            // Primitive children start on Default; put the whole vehicle on its gameplay layer.
+            UnityObjectFactory.SetLayerRecursive(root, GameConstants.VehicleLayer);
             return root;
         }
     }

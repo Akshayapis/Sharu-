@@ -9,8 +9,9 @@ namespace RoyalSheru.Core
         public const string SaveKey = "RoyalSheru.Save.v1";
         public const int WorldSize = 480;
         public const int GroundLayer = 0;
-        public const int VehicleLayer = 6;
-        public const int PlayerLayer = 7;
+        // Keep these in sync with ProjectSettings/TagManager.asset (layers 7 and 8).
+        public const int VehicleLayer = 7;
+        public const int PlayerLayer = 8;
 
         public static readonly Color Gold = new Color(0.95f, 0.68f, 0.16f, 1f);
         public static readonly Color RoyalRed = new Color(0.48f, 0.025f, 0.055f, 1f);

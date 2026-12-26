@@ -67,6 +67,8 @@ namespace RoyalSheru.AI
         private void Update()
         {
             if (!IsAlive || controller == null) return;
+            GameManager manager = GameManager.Instance;
+            if (manager != null && (!manager.GameStarted || manager.IsPaused)) return;
             attackTimer -= Time.deltaTime;
             groundedVelocity -= 20f * Time.deltaTime;
             if (controller.isGrounded) groundedVelocity = -2f;
@@ -177,11 +179,12 @@ namespace RoyalSheru.AI
                 IsAlive = false;
                 if (rig != null && rig.VisualRoot != null) rig.VisualRoot.gameObject.SetActive(false);
                 if (controller != null) controller.enabled = false;
-                if (RoyalSheru.Core.GameManager.Instance != null)
+                RoyalSheru.Core.GameManager manager = RoyalSheru.Core.GameManager.Instance;
+                if (manager != null && manager.Save != null)
                 {
-                    RoyalSheru.Core.GameManager.Instance.Save.AddMoney(Role == NPCRole.Boss ? 2500 : 100);
-                    if (RoyalSheru.Core.GameManager.Instance.Missions != null) RoyalSheru.Core.GameManager.Instance.Missions.OnEnemyKilled(this);
-                    if (RoyalSheru.Core.GameManager.Instance.Police != null) RoyalSheru.Core.GameManager.Instance.Police.OnNpcKilled(this);
+                    manager.Save.AddMoney(Role == NPCRole.Boss ? 2500 : 100);
+                    if (manager.Missions != null) manager.Missions.OnEnemyKilled(this);
+                    if (manager.Police != null) manager.Police.OnNpcKilled(this);
                 }
             }
         }

@@ -32,7 +32,8 @@ jobs:
           elif [ -n "$UNITY_EMAIL" ] && [ -n "$UNITY_PASSWORD" ] && [ -n "$UNITY_SERIAL" ]; then
             echo "Unity professional license credentials: configured as secrets"
           else
-            echo "Unity licensing: no complete credential set is configured; activation may be required"
+            echo "::error::Unity licensing is not configured. Add UNITY_LICENSE, or UNITY_EMAIL + UNITY_PASSWORD + UNITY_SERIAL, as repository Actions secrets."
+            exit 1
           fi
       - name: Compile and run edit-mode tests
         uses: game-ci/unity-test-runner@v4

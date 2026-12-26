@@ -10,18 +10,31 @@ namespace RoyalSheru.Utils
             Shader shader = Shader.Find("Universal Render Pipeline/Lit");
             if (shader == null) shader = Shader.Find("Standard");
             if (shader == null) shader = Shader.Find("Unlit/Color");
-            Material material = new Material(shader) { name = name, color = color };
-            if (shader.name.Contains("Universal") || shader.name == "Standard")
+            if (shader == null)
             {
-                material.SetFloat("_Metallic", metallic);
-                material.SetFloat("_Smoothness", smoothness);
-                if (emissive)
-                {
-                    material.EnableKeyword("_EMISSION");
-                    material.SetColor("_EmissionColor", color * 1.8f);
-                }
+                Debug.LogWarning("Royal Sheru could not find a fallback shader for " + name + ".");
+                return null;
+            }
+
+            Material material = new Material(shader) { name = name };
+            SetMaterialColor(material, color);
+            if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", metallic);
+            if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", smoothness);
+            if (emissive && material.HasProperty("_EmissionColor"))
+            {
+                material.EnableKeyword("_EMISSION");
+                material.SetColor("_EmissionColor", color * 1.8f);
             }
             return material;
+        }
+
+        /// <summary>Sets the main color using the property exposed by the active shader.</summary>
+        public static void SetMaterialColor(Material material, Color color)
+        {
+            if (material == null) return;
+            // URP Lit/Unlit expose _BaseColor; Standard and Unlit/Color expose _Color.
+            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
+            else if (material.HasProperty("_Color")) material.SetColor("_Color", color);
         }
 
         public static GameObject Empty(string name, Vector3 position, Transform parent = null)
@@ -71,6 +84,7 @@ namespace RoyalSheru.Utils
 
         public static void SetLayerRecursive(GameObject obj, int layer)
         {
+            if (obj == null) return;
             obj.layer = layer;
             foreach (Transform child in obj.transform) SetLayerRecursive(child.gameObject, layer);
         }

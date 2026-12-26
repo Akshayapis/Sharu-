@@ -11,8 +11,8 @@ namespace RoyalSheru.Phone
         public void OpenApp(string app)
         {
             GameManager manager = GameManager.Instance;
-            if (manager == null) return;
-            manager.Audio.PlayUI();
+            if (manager == null || manager.UI == null || manager.Vehicles == null) return;
+            if (manager.Audio != null) manager.Audio.PlayUI();
             switch (app)
             {
                 case "Vehicle Spawn":
@@ -34,17 +34,17 @@ namespace RoyalSheru.Phone
                     manager.UI.ShowPhoneResult("Convoy ready", "Two AI-driven royal vehicles are following you.");
                     break;
                 case "Missions":
-                    manager.UI.ShowMissions();
+                    if (manager.Missions != null) manager.UI.ShowMissions();
                     break;
                 case "GPS Map":
-                    manager.UI.ShowMap();
+                    if (manager.World != null) manager.UI.ShowMap();
                     break;
                 case "Weather":
                     manager.CycleWeather();
                     manager.UI.ShowPhoneResult("Weather updated", manager.DayNight != null ? "Current weather: " + manager.DayNight.Weather : "Weather changed");
                     break;
                 case "Settings":
-                    manager.UI.ShowSettings();
+                    if (manager.Save != null) manager.UI.ShowSettings();
                     break;
                 case "Weapon Selection":
                     manager.UI.ShowWeapons();

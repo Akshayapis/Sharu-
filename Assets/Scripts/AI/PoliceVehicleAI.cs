@@ -14,8 +14,9 @@ namespace RoyalSheru.AI
         private void Update()
         {
             if (Vehicle == null || Police == null || Vehicle.Driver != null) return;
-            Transform player = RoyalSheru.Core.GameManager.Instance != null && RoyalSheru.Core.GameManager.Instance.Player != null
-                ? RoyalSheru.Core.GameManager.Instance.Player.transform : null;
+            RoyalSheru.Core.GameManager manager = RoyalSheru.Core.GameManager.Instance;
+            if (manager != null && (!manager.GameStarted || manager.IsPaused)) return;
+            Transform player = manager != null && manager.Player != null ? manager.Player.transform : null;
             bool chasing = Police.WantedLevel > 0 && player != null;
             Vector3 target = chasing ? player.position : PatrolPoint;
             if (Vehicle.IsFlying && chasing) target += Vector3.up * 18f;
@@ -30,10 +31,10 @@ namespace RoyalSheru.AI
             float vertical = Vehicle.IsFlying && chasing ? Mathf.Clamp((target.y - Vehicle.transform.position.y) * 0.15f, -1f, 1f) : 0f;
             Vehicle.SetAIInput(throttle, steering, brake, vertical);
             sirenTimer -= Time.deltaTime;
-            if (chasing && sirenTimer <= 0f && RoyalSheru.Core.GameManager.Instance != null)
+            if (chasing && sirenTimer <= 0f && manager != null)
             {
                 sirenTimer = 2.5f;
-                RoyalSheru.Core.GameManager.Instance.Audio.PlaySiren(Vehicle.transform.position);
+                if (manager.Audio != null) manager.Audio.PlaySiren(Vehicle.transform.position);
             }
             if (chasing && distance < 4f && player != null && !Vehicle.IsFlying)
             {

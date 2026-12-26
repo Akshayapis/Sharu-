@@ -25,14 +25,19 @@ namespace RoyalSheru.AI
         public void Initialize(WorldBuilder worldBuilder)
         {
             world = worldBuilder;
-            WantedLevel = 0;
+            WantedLevel = RoyalSheru.Core.GameManager.Instance != null && RoyalSheru.Core.GameManager.Instance.Save != null
+                ? RoyalSheru.Core.GameManager.Instance.Save.Data.wantedLevel : 0;
             spawnTimer = 2f;
-            for (int i = 0; i < 2; i++) SpawnPatrol();
+            for (int i = 0; i < 2 + WantedLevel; i++) SpawnPatrol();
         }
 
         private void Update()
         {
-            if (world == null || RoyalSheru.Core.GameManager.Instance == null || RoyalSheru.Core.GameManager.Instance.Player == null) return;
+            GameManager manager = RoyalSheru.Core.GameManager.Instance;
+            if (world == null || manager == null || manager.Player == null || !manager.GameStarted || manager.IsPaused) return;
+            Units.RemoveAll(unit => unit == null || unit.Vehicle == null);
+            Officers.RemoveAll(officer => officer == null);
+            if (Helicopter != null && Helicopter.Vehicle == null) Helicopter = null;
             spawnTimer -= Time.deltaTime;
             decayTimer -= Time.deltaTime;
             if (WantedLevel > 0 && Time.time - lastCrimeTime > 18f && decayTimer <= 0f)
@@ -68,7 +73,7 @@ namespace RoyalSheru.AI
                 }
             }
             if (WantedLevel >= 4 && Helicopter == null) SpawnHelicopter();
-            if (WantedLevel == 0 && Helicopter != null && Vector3.Distance(Helicopter.Vehicle.transform.position, RoyalSheru.Core.GameManager.Instance.Player.transform.position) > 100f)
+            if (WantedLevel == 0 && Helicopter != null && Helicopter.Vehicle != null && Vector3.Distance(Helicopter.Vehicle.transform.position, RoyalSheru.Core.GameManager.Instance.Player.transform.position) > 100f)
             {
                 Destroy(Helicopter.gameObject);
                 Helicopter = null;
@@ -80,7 +85,9 @@ namespace RoyalSheru.AI
             lastCrimeTime = Time.time;
             decayTimer = 7f;
             SetWantedLevel(WantedLevel + Mathf.Max(1, amount));
-            if (RoyalSheru.Core.GameManager.Instance != null) RoyalSheru.Core.GameManager.Instance.Audio.PlaySiren(RoyalSheru.Core.GameManager.Instance.Player.transform.position);
+            GameManager manager = RoyalSheru.Core.GameManager.Instance;
+            if (manager != null && manager.Player != null && manager.Audio != null)
+                manager.Audio.PlaySiren(manager.Player.transform.position);
         }
 
         public void SetWantedLevel(int level)
@@ -88,7 +95,11 @@ namespace RoyalSheru.AI
             WantedLevel = Mathf.Clamp(level, 0, 5);
             if (RoyalSheru.Core.GameManager.Instance != null)
             {
-                RoyalSheru.Core.GameManager.Instance.Save.Data.wantedLevel = WantedLevel;
+                if (RoyalSheru.Core.GameManager.Instance.Save != null)
+                {
+                    RoyalSheru.Core.GameManager.Instance.Save.Data.wantedLevel = WantedLevel;
+                    RoyalSheru.Core.GameManager.Instance.Save.Save();
+                }
                 RoyalSheru.Core.GameManager.Instance.RefreshHUD();
             }
         }
@@ -98,7 +109,8 @@ namespace RoyalSheru.AI
         private void SpawnPatrol()
         {
             if (world == null || world.RoadNodes.Count == 0) return;
-            PlayerController player = RoyalSheru.Core.GameManager.Instance.Player;
+            PlayerController player = RoyalSheru.Core.GameManager.Instance != null ? RoyalSheru.Core.GameManager.Instance.Player : null;
+            if (player == null) return;
             Vector3 position = world.RoadNodes[Random.Range(0, world.RoadNodes.Count)];
             for (int attempt = 0; attempt < 8; attempt++)
             {
@@ -108,6 +120,7 @@ namespace RoyalSheru.AI
             }
             position.y = 0.5f;
             GameObject root = VehicleFactory.Create(VehicleCatalog.Get("police_interceptor"), position);
+            if (root == null) return;
             PoliceVehicleAI ai = root.AddComponent<PoliceVehicleAI>();
             ai.Vehicle = root.GetComponent<VehicleController>();
             ai.Police = this;
@@ -117,16 +130,18 @@ namespace RoyalSheru.AI
 
         private void SpawnOfficer()
         {
-            PlayerController player = RoyalSheru.Core.GameManager.Instance.Player;
+            PlayerController player = RoyalSheru.Core.GameManager.Instance != null ? RoyalSheru.Core.GameManager.Instance.Player : null;
+            if (player == null) return;
             Vector3 position = player.transform.position + new Vector3(Random.Range(-18f, 18f), 1f, Random.Range(-18f, 18f));
             NPCController officer = NPCController.Create(NPCRole.Police, "Police officer", position);
-            Officers.Add(officer);
+            if (officer != null) Officers.Add(officer);
         }
 
         private void SpawnRoadblock()
         {
-            PlayerController player = RoyalSheru.Core.GameManager.Instance.Player;
-            Vector3 forward = player.IsInVehicle ? player.CurrentVehicle.transform.forward : player.transform.forward;
+            PlayerController player = RoyalSheru.Core.GameManager.Instance != null ? RoyalSheru.Core.GameManager.Instance.Player : null;
+            if (player == null) return;
+            Vector3 forward = player.IsInVehicle && player.CurrentVehicle != null ? player.CurrentVehicle.transform.forward : player.transform.forward;
             Vector3 center = player.transform.position + forward * 28f;
             center.y = 0.5f;
             Roadblock = UnityObjectFactory.Empty("Police roadblock", center);
@@ -143,9 +158,11 @@ namespace RoyalSheru.AI
 
         private void SpawnHelicopter()
         {
-            PlayerController player = RoyalSheru.Core.GameManager.Instance.Player;
+            PlayerController player = RoyalSheru.Core.GameManager.Instance != null ? RoyalSheru.Core.GameManager.Instance.Player : null;
+            if (player == null) return;
             Vector3 position = player.transform.position - player.transform.forward * 35f + Vector3.up * 25f;
             GameObject root = VehicleFactory.Create(VehicleCatalog.Get("royal_heli"), position);
+            if (root == null) return;
             PoliceVehicleAI ai = root.AddComponent<PoliceVehicleAI>();
             ai.Vehicle = root.GetComponent<VehicleController>();
             ai.Police = this;

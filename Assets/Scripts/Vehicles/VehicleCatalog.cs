@@ -46,7 +46,8 @@ namespace RoyalSheru.Vehicles
         public static IReadOnlyList<VehicleDefinition> All => Definitions;
         public static VehicleDefinition Get(string id)
         {
-            return Definitions.Find(item => item.Id == id) ?? Definitions[0];
+            if (string.IsNullOrEmpty(id)) return null;
+            return Definitions.Find(item => item.Id == id);
         }
     }
 }

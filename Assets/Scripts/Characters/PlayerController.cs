@@ -2,6 +2,7 @@ using UnityEngine;
 using RoyalSheru.AI;
 using RoyalSheru.Core;
 using RoyalSheru.Save;
+using RoyalSheru.Utils;
 using RoyalSheru.Vehicles;
 
 namespace RoyalSheru.Characters
@@ -28,6 +29,7 @@ namespace RoyalSheru.Characters
         public void Initialize(FollowCamera cameraRig)
         {
             CameraRig = cameraRig;
+            UnityObjectFactory.SetLayerRecursive(gameObject, GameConstants.PlayerLayer);
             Rig = GetComponentInChildren<LionRig>();
             Animator = GetComponentInChildren<CharacterAnimator>();
             characterController = GetComponent<CharacterController>();
@@ -37,18 +39,38 @@ namespace RoyalSheru.Characters
             characterController.center = new Vector3(0f, 1.32f, 0f);
             characterController.stepOffset = 0.45f;
             if (CameraRig != null) CameraRig.SetTarget(transform);
-            if (Rig != null && RoyalSheru.Core.GameManager.Instance != null)
-                Rig.ApplyAppearance(RoyalSheru.Core.GameManager.Instance.Save.Data.appearance);
+            GameManager manager = GameManager.Instance;
+            if (Rig != null && manager != null && manager.Save != null)
+                Rig.ApplyAppearance(manager.Save.Data.appearance);
             initialized = true;
         }
 
         private void Update()
         {
-            if (!initialized || !ControlsEnabled) return;
+            if (!initialized) return;
+            GameManager manager = GameManager.Instance;
+            if (manager == null || !manager.GameStarted || manager.IsPaused)
+            {
+                InputBridge.ClearTouchActions();
+                return;
+            }
+            if (Input.GetKeyDown(KeyCode.P)) manager.TogglePhone();
             if (IsInVehicle)
             {
+                transform.position = CurrentVehicle.transform.position + Vector3.up * 0.5f;
+                transform.rotation = CurrentVehicle.transform.rotation;
+                if (!ControlsEnabled)
+                {
+                    InputBridge.ClearTouchActions();
+                    return;
+                }
                 if (Input.GetKeyDown(KeyCode.F) || InputBridge.InteractRequested) ExitVehicle();
                 InputBridge.InteractRequested = false;
+                return;
+            }
+            if (!ControlsEnabled)
+            {
+                InputBridge.ClearTouchActions();
                 return;
             }
             Vector2 input = InputBridge.Move;
@@ -85,15 +107,13 @@ namespace RoyalSheru.Characters
             if (planarSpeed > 0.2f && characterController.isGrounded && footstepTimer <= 0f)
             {
                 footstepTimer = running ? 0.25f : 0.42f;
-                if (RoyalSheru.Core.GameManager.Instance != null) RoyalSheru.Core.GameManager.Instance.Audio.PlayFootstep();
+                if (manager.Audio != null) manager.Audio.PlayFootstep();
             }
             attackTimer = Mathf.Max(0f, attackTimer - Time.deltaTime);
             interactTimer = Mathf.Max(0f, interactTimer - Time.deltaTime);
             if (Input.GetKeyDown(KeyCode.Q) || InputBridge.AttackRequested) Attack();
             if (Input.GetKeyDown(KeyCode.E) || InputBridge.InteractRequested) TryInteract();
             if (Input.GetKeyDown(KeyCode.F)) TryInteract();
-            if (Input.GetKeyDown(KeyCode.P) && RoyalSheru.Core.GameManager.Instance != null) RoyalSheru.Core.GameManager.Instance.TogglePhone();
-            if (Input.GetKeyDown(KeyCode.Escape) && RoyalSheru.Core.GameManager.Instance != null) RoyalSheru.Core.GameManager.Instance.TogglePause();
             InputBridge.JumpRequested = false;
             InputBridge.InteractRequested = false;
             InputBridge.AttackRequested = false;
@@ -102,6 +122,7 @@ namespace RoyalSheru.Characters
 
         public void TryInteract()
         {
+            if (!ControlsEnabled) return;
             if (IsInVehicle)
             {
                 ExitVehicle();
@@ -123,24 +144,33 @@ namespace RoyalSheru.Characters
             {
                 interactTimer = 0.5f;
                 nearest.Interact(this);
-                if (RoyalSheru.Core.GameManager.Instance != null) RoyalSheru.Core.GameManager.Instance.Audio.PlayUI();
+                GameManager manager = GameManager.Instance;
+                if (manager != null && manager.Audio != null) manager.Audio.PlayUI();
                 return;
             }
-            if (RoyalSheru.Core.GameManager.Instance != null && RoyalSheru.Core.GameManager.Instance.Missions != null)
-                RoyalSheru.Core.GameManager.Instance.Missions.InteractNearby(this);
+            GameManager missionManager = GameManager.Instance;
+            if (missionManager != null && missionManager.Missions != null)
+                missionManager.Missions.InteractNearby(this);
         }
 
         public void EnterVehicle(VehicleController vehicle)
         {
-            if (vehicle == null || IsInVehicle) return;
+            if (vehicle == null || vehicle.Definition == null || IsInVehicle || !ControlsEnabled) return;
             CurrentVehicle = vehicle;
             vehicle.Driver = this;
+            InputBridge.ClearTouchActions();
+            GameManager manager = GameManager.Instance;
+            if (manager != null && manager.Save != null)
+            {
+                manager.Save.Data.selectedVehicle = vehicle.Definition.Id;
+                manager.Save.Save();
+            }
             vehicle.SetAIInput(0f, 0f, 0f);
             if (Rig != null && Rig.VisualRoot != null) Rig.VisualRoot.gameObject.SetActive(false);
             if (characterController != null) characterController.enabled = false;
             transform.position = vehicle.transform.position + Vector3.up * 0.5f;
             if (CameraRig != null) CameraRig.SetTarget(vehicle.transform);
-            if (RoyalSheru.Core.GameManager.Instance != null) RoyalSheru.Core.GameManager.Instance.OnVehicleChanged(vehicle);
+            if (manager != null) manager.OnVehicleChanged(vehicle);
         }
 
         public void ExitVehicle()
@@ -152,18 +182,21 @@ namespace RoyalSheru.Characters
             Vector3 exitPosition = vehicle.transform.position + vehicle.transform.right * 2.8f + Vector3.up * 1.2f;
             transform.position = exitPosition;
             CurrentVehicle = null;
+            InputBridge.ClearTouchActions();
             if (characterController != null) characterController.enabled = true;
             if (Rig != null && Rig.VisualRoot != null) Rig.VisualRoot.gameObject.SetActive(true);
             if (CameraRig != null) CameraRig.SetTarget(transform);
-            if (RoyalSheru.Core.GameManager.Instance != null) RoyalSheru.Core.GameManager.Instance.OnVehicleChanged(null);
+            GameManager manager = GameManager.Instance;
+            if (manager != null && !manager.IsPaused) manager.OnVehicleChanged(null);
         }
 
         public void Attack()
         {
-            if (IsInVehicle || attackTimer > 0f) return;
+            if (IsInVehicle || attackTimer > 0f || !ControlsEnabled) return;
             attackTimer = 0.45f;
             if (Rig != null && Rig.RightArm != null) Rig.RightArm.localRotation = Quaternion.Euler(-110f, 0f, -20f);
-            if (RoyalSheru.Core.GameManager.Instance != null) RoyalSheru.Core.GameManager.Instance.Audio.PlayLion();
+            GameManager manager = GameManager.Instance;
+            if (manager != null && manager.Audio != null) manager.Audio.PlayLion();
             float damage = Weapon == WeaponKind.GoldChain ? 18f : Weapon == WeaponKind.Taser ? 32f : 25f;
             NPCController nearest = null;
             float distance = 4f;
@@ -180,8 +213,8 @@ namespace RoyalSheru.Characters
             if (nearest != null)
             {
                 nearest.TakeDamage(damage, transform.position);
-                if (nearest.IsPolice && RoyalSheru.Core.GameManager.Instance != null && RoyalSheru.Core.GameManager.Instance.Police != null)
-                    RoyalSheru.Core.GameManager.Instance.Police.CommitCrime(1);
+                if (nearest.IsPolice && manager != null && manager.Police != null)
+                    manager.Police.CommitCrime(1);
             }
         }
 
@@ -205,29 +238,36 @@ namespace RoyalSheru.Characters
         {
             if (IsInVehicle) ExitVehicle();
             Health = 100f;
-            transform.position = RoyalSheru.Core.GameManager.Instance != null && RoyalSheru.Core.GameManager.Instance.World != null
-                ? RoyalSheru.Core.GameManager.Instance.World.PlayerSpawn
+            GameManager manager = GameManager.Instance;
+            transform.position = manager != null && manager.World != null
+                ? manager.World.PlayerSpawn
                 : new Vector3(0f, 2f, 18f);
             verticalVelocity = 0f;
-            if (RoyalSheru.Core.GameManager.Instance != null && RoyalSheru.Core.GameManager.Instance.Police != null)
-                RoyalSheru.Core.GameManager.Instance.Police.OnPlayerRespawn();
-            if (RoyalSheru.Core.GameManager.Instance != null && RoyalSheru.Core.GameManager.Instance.Missions != null)
-                RoyalSheru.Core.GameManager.Instance.Missions.FailActive("Royal Sheru was rescued and returned to the palace road.");
+            if (manager != null && manager.Police != null)
+                manager.Police.OnPlayerRespawn();
+            if (manager != null && manager.Missions != null)
+                manager.Missions.FailActive("Royal Sheru was rescued and returned to the palace road.");
         }
 
         public void SetWeapon(WeaponKind weapon)
         {
             Weapon = weapon;
-            if (RoyalSheru.Core.GameManager.Instance != null) RoyalSheru.Core.GameManager.Instance.Save.Data.weapon = weapon.ToString();
+            GameManager manager = GameManager.Instance;
+            if (manager != null && manager.Save != null)
+            {
+                manager.Save.Data.weapon = weapon.ToString();
+                manager.Save.Save();
+            }
         }
 
         public void Customize(string appearance)
         {
             if (Rig != null) Rig.ApplyAppearance(appearance);
-            if (RoyalSheru.Core.GameManager.Instance != null)
+            GameManager manager = GameManager.Instance;
+            if (manager != null && manager.Save != null)
             {
-                RoyalSheru.Core.GameManager.Instance.Save.Data.appearance = appearance;
-                RoyalSheru.Core.GameManager.Instance.Save.Save();
+                manager.Save.Data.appearance = appearance;
+                manager.Save.Save();
             }
         }
     }

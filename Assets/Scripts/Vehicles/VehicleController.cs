@@ -14,6 +14,7 @@ namespace RoyalSheru.Vehicles
         public PlayerController Driver;
         public Transform VisualRoot;
         public Transform Rotor;
+        public Material PaintMaterial;
         public bool LightsOn = true;
         public float Health = 100f;
         public float Throttle;
@@ -29,6 +30,7 @@ namespace RoyalSheru.Vehicles
         private Rigidbody rigidbody;
         private readonly List<WheelCollider> wheels = new List<WheelCollider>();
         private readonly List<Transform> wheelVisuals = new List<Transform>();
+        private readonly List<float> wheelSpinAngles = new List<float>();
         private readonly List<bool> frontWheels = new List<bool>();
         private Material brakeMaterial;
         private Light headlight;
@@ -71,7 +73,8 @@ namespace RoyalSheru.Vehicles
             bool police = Definition.Kind == VehicleKind.PoliceCar;
             bool racing = Definition.Kind == VehicleKind.RacingCar;
             bool suv = Definition.Kind == VehicleKind.SUV || Definition.Kind == VehicleKind.Jeep;
-            Material paint = UnityObjectFactory.CreateMaterial(Definition.Id + " paint", Definition.BodyColor, 0.65f, 0.28f);
+            PaintMaterial = UnityObjectFactory.CreateMaterial(Definition.Id + " paint", Definition.BodyColor, 0.65f, 0.28f);
+            Material paint = PaintMaterial;
             Material dark = UnityObjectFactory.CreateMaterial(Definition.Id + " tires", new Color(0.025f, 0.025f, 0.03f), 0f, 0.8f);
             Material glass = UnityObjectFactory.CreateMaterial(Definition.Id + " glass", new Color(0.08f, 0.18f, 0.25f), 0.7f, 0.15f);
             Material chrome = UnityObjectFactory.CreateMaterial(Definition.Id + " chrome", new Color(0.8f, 0.82f, 0.85f), 0.9f, 0.18f);
@@ -138,9 +141,9 @@ namespace RoyalSheru.Vehicles
             BoxCollider bodyCollider = gameObject.AddComponent<BoxCollider>();
             bodyCollider.center = new Vector3(0f, 0.58f, 0f);
             bodyCollider.size = new Vector3(width, bodyHeight + 0.25f, length);
-            headlight = gameObject.AddComponent<Light>();
+            GameObject headlightObject = UnityObjectFactory.Empty("Headlight", new Vector3(0f, 0.8f, length * 0.45f), VisualRoot);
+            headlight = headlightObject.AddComponent<Light>();
             headlight.type = LightType.Spot;
-            headlight.transform.localPosition = new Vector3(0f, 0.8f, length * 0.45f);
             headlight.transform.localRotation = Quaternion.Euler(18f, 0f, 0f);
             headlight.spotAngle = 42f;
             headlight.range = 28f;
@@ -151,7 +154,8 @@ namespace RoyalSheru.Vehicles
 
         private void BuildFlyingModel()
         {
-            Material paint = UnityObjectFactory.CreateMaterial(Definition.Id + " paint", Definition.BodyColor, 0.55f, 0.25f);
+            PaintMaterial = UnityObjectFactory.CreateMaterial(Definition.Id + " paint", Definition.BodyColor, 0.55f, 0.25f);
+            Material paint = PaintMaterial;
             Material dark = UnityObjectFactory.CreateMaterial(Definition.Id + " dark", new Color(0.03f, 0.035f, 0.045f), 0.3f, 0.4f);
             Material glass = UnityObjectFactory.CreateMaterial(Definition.Id + " glass", new Color(0.08f, 0.20f, 0.28f), 0.7f, 0.12f);
             Material rotorMat = UnityObjectFactory.CreateMaterial(Definition.Id + " rotor", new Color(0.12f, 0.12f, 0.14f), 0.7f, 0.2f);
@@ -199,6 +203,7 @@ namespace RoyalSheru.Vehicles
             wheel.sidewaysFriction = new WheelFrictionCurve { stiffness = 2.2f, extremumSlip = 2.2f, extremumValue = 22000f, asymptoteSlip = 3.5f, asymptoteValue = 11000f };
             wheels.Add(wheel);
             frontWheels.Add(front);
+            wheelSpinAngles.Add(0f);
             Material tire = UnityObjectFactory.CreateMaterial("Tire " + wheels.Count, new Color(0.025f, 0.025f, 0.03f), 0f, 0.8f);
             Material rim = UnityObjectFactory.CreateMaterial("Rim " + wheels.Count, new Color(0.75f, 0.75f, 0.78f), 0.85f, 0.2f);
             GameObject visual = UnityObjectFactory.Cylinder("Wheel art", Vector3.zero, new Vector3(radius * 2f, 0.24f, radius * 2f), tire, wheelObject.transform);
@@ -219,12 +224,24 @@ namespace RoyalSheru.Vehicles
         private void Update()
         {
             if (!built) return;
+            GameManager manager = GameManager.Instance;
+            if (manager != null && (!manager.GameStarted || manager.IsPaused)) return;
             if (Driver != null) ReadPlayerInput(); else ReadAIInput();
             UpdateVisuals();
         }
 
         private void ReadPlayerInput()
         {
+            if (Driver == null || !Driver.ControlsEnabled)
+            {
+                Throttle = 0f;
+                Steering = 0f;
+                Brake = 0f;
+                Handbrake = 0f;
+                Nitro = 0f;
+                Vertical = 0f;
+                return;
+            }
             float keyboardThrottle = Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow) ? 1f : 0f;
             float keyboardBrake = Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow) ? 1f : 0f;
             float keyboardSteer = (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow) ? 1f : 0f) - (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) ? 1f : 0f);
@@ -233,7 +250,7 @@ namespace RoyalSheru.Vehicles
             Steering = Mathf.Clamp(keyboardSteer + InputBridge.Steering, -1f, 1f);
             Handbrake = Input.GetKey(KeyCode.Space) || InputBridge.Handbrake > 0.5f ? 1f : 0f;
             Nitro = Input.GetKey(KeyCode.LeftShift) || InputBridge.Nitro > 0.5f ? 1f : 0f;
-            Vertical = (Input.GetKey(KeyCode.Space) ? 1f : 0f) - (Input.GetKey(KeyCode.LeftControl) ? 1f : 0f) + InputBridge.Vertical;
+            Vertical = Mathf.Clamp((Input.GetKey(KeyCode.Space) ? 1f : 0f) - (Input.GetKey(KeyCode.LeftControl) ? 1f : 0f) + InputBridge.Vertical, -1f, 1f);
             if (Input.GetKeyDown(KeyCode.H)) Horn();
             if (Input.GetKeyDown(KeyCode.L)) LightsOn = !LightsOn;
         }
@@ -260,6 +277,8 @@ namespace RoyalSheru.Vehicles
         private void FixedUpdate()
         {
             if (!built || rigidbody == null) return;
+            GameManager manager = GameManager.Instance;
+            if (manager != null && (!manager.GameStarted || manager.IsPaused)) return;
             if (IsFlying) FixedUpdateFlight(); else FixedUpdateGround();
             if (transform.position.y < -20f) transform.position = new Vector3(0f, 3f, 0f);
         }
@@ -294,7 +313,9 @@ namespace RoyalSheru.Vehicles
         private void FixedUpdateFlight()
         {
             rigidbody.useGravity = false;
-            float throttle = Mathf.Abs(Throttle) > 0.01f ? Throttle : 0.25f;
+            float throttle = Throttle;
+            if (Definition.Kind == VehicleKind.Aircraft && Mathf.Abs(throttle) < 0.01f && Brake < 0.01f) throttle = 0.25f;
+            if (Brake > 0.01f) throttle = Mathf.Max(0f, throttle - Brake);
             Vector3 targetVelocity = transform.forward * throttle * Definition.TopSpeed + Vector3.up * Vertical * 12f;
             rigidbody.velocity = Vector3.Lerp(rigidbody.velocity, targetVelocity, Time.fixedDeltaTime * 1.8f);
             float angle = Steering * 55f * Time.fixedDeltaTime;
@@ -315,11 +336,16 @@ namespace RoyalSheru.Vehicles
             for (int i = 0; i < wheelVisuals.Count; i++)
             {
                 if (wheelVisuals[i] == null) continue;
-                wheelVisuals[i].Rotate(Vector3.right, ForwardSpeed * Time.deltaTime * 170f, Space.Self);
-                if (frontWheels[i]) wheelVisuals[i].localRotation = Quaternion.Euler(0f, Steering * 24f, 90f) * Quaternion.Euler(ForwardSpeed * Time.deltaTime * 170f, 0f, 0f);
+                wheelSpinAngles[i] += ForwardSpeed * Time.deltaTime * 170f;
+                wheelVisuals[i].localRotation = Quaternion.Euler(wheelSpinAngles[i], frontWheels[i] ? Steering * 24f : 0f, 90f);
             }
-            if (brakeMaterial != null) brakeMaterial.SetColor("_EmissionColor", (Brake + Handbrake) * 0.5f > 0.1f ? Color.red * 2f : new Color(0.65f, 0.01f, 0.01f) * 0.4f);
+            if (brakeMaterial != null && brakeMaterial.HasProperty("_EmissionColor")) brakeMaterial.SetColor("_EmissionColor", (Brake + Handbrake) * 0.5f > 0.1f ? Color.red * 2f : new Color(0.65f, 0.01f, 0.01f) * 0.4f);
             if (headlight != null) headlight.enabled = LightsOn;
+        }
+
+        public void SetPaintColor(Color color)
+        {
+            UnityObjectFactory.SetMaterialColor(PaintMaterial, color);
         }
 
         public void Horn()
@@ -349,19 +375,7 @@ namespace RoyalSheru.Vehicles
 
         public static void SpawnImpact(Vector3 position, Color color, int count)
         {
-            GameObject effect = new GameObject("Collision particles");
-            effect.transform.position = position;
-            ParticleSystem particles = effect.AddComponent<ParticleSystem>();
-            ParticleSystem.MainModule main = particles.main;
-            main.duration = 0.65f;
-            main.startLifetime = 0.55f;
-            main.startSize = 0.16f;
-            main.startColor = color;
-            main.simulationSpace = ParticleSystemSimulationSpace.World;
-            ParticleSystem.EmissionModule emission = particles.emission;
-            emission.enabled = false;
-            particles.Emit(count);
-            Object.Destroy(effect, 1.2f);
+            EffectPool.Spawn(position, color, count);
         }
     }
 }
